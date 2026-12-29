@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import {
   Activity, Bell, Blocks, CheckCircle2, ChevronDown, CircleHelp,
-  Clock3, Code2, GitBranch, GitCommitHorizontal, Github, LayoutDashboard,
+  Clock3, GitBranch, GitCommitHorizontal, Github, LayoutDashboard,
   ListTodo, Menu, Plus, Search, Settings2, ShieldCheck, Sparkles,
   Workflow, X
 } from "lucide-react";
