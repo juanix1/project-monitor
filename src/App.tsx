@@ -16,12 +16,14 @@ type Project = {
 };
 
 const projects: Project[] = [
-  { name: "Fundi Chap Chap", repo: "Kazi-safi", description: "Kenyan fundi marketplace", color: "orange", initials: "FC", status: "Awaiting connection" },
-  { name: "Realwood Furnishers", repo: "realwood-furnishers", description: "Furniture business website", color: "blue", initials: "RW", status: "Awaiting connection" },
-  { name: "Personal Portfolio", repo: "juanix1.github.io", description: "Developer portfolio and projects", color: "purple", initials: "PP", status: "Awaiting connection" },
-  { name: "SafiCity", repo: "saficity", description: "Urban waste collection platform", color: "green", initials: "SC", status: "Awaiting connection" },
-  { name: "Mama Mboga Connect", repo: "mama-mboga-connect", description: "Fresh produce ordering platform", color: "pink", initials: "MM", status: "Awaiting connection" },
-  { name: "Wake & Pay Kenya", repo: "wake-pay-kenya", description: "Payments and service concept", color: "cyan", initials: "WP", status: "Awaiting connection" }
+  { name: "Retail POS System", repo: "retail-pos-system", description: "Point of sale and inventory for shops and minimarts", color: "blue", initials: "RP", status: "Awaiting connection" },
+  { name: "Restaurant POS System", repo: "restaurant-pos-system", description: "Restaurant, café, hotel and kitchen operations", color: "orange", initials: "RS", status: "Awaiting connection" },
+  { name: "Wholesale POS System", repo: "wholesale-pos-system", description: "Bulk sales, purchasing, stock and customer credit", color: "purple", initials: "WP", status: "Awaiting connection" },
+  { name: "Call Centre + WhatsApp", repo: "call-centre-whatsapp", description: "Customer conversations, agent queues and follow-ups", color: "green", initials: "CW", status: "Awaiting connection" },
+  { name: "Document Management", repo: "document-management-system", description: "Secure document storage, approvals and versioning", color: "cyan", initials: "DM", status: "Awaiting connection" },
+  { name: "Project Management", repo: "project-management-system", description: "Projects, tasks, milestones and team collaboration", color: "pink", initials: "PM", status: "Awaiting connection" },
+  { name: "Accounting Management", repo: "accounting-management-system", description: "Double-entry accounting and financial reporting", color: "orange", initials: "AM", status: "Awaiting connection" },
+  { name: "HR Management", repo: "hr-management-system", description: "Employee records, leave, attendance and recruitment", color: "blue", initials: "HR", status: "Awaiting connection" }
 ];
 
 const navItems = [
