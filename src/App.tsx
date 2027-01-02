@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
+import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type User } from "firebase/auth";
+import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
+import { auth, db, firebaseConfigured } from "./lib/firebase";
 import {
   Activity, AlertCircle, ArrowUpRight, Blocks, CalendarDays, CheckCircle2, CircleHelp,
   Circle, Clock3, ExternalLink, Github, GitBranch, GitCommitHorizontal,
@@ -93,6 +96,9 @@ export default function App() {
   const [taskTitle, setTaskTitle] = useState("");
   const [taskDueDate, setTaskDueDate] = useState("");
   const [taskRepo, setTaskRepo] = useState("");
+  const [user, setUser] = useState<User | null>(null);
+  const [cloudReady, setCloudReady] = useState(false);
+  const [cloudError, setCloudError] = useState("");
 
   const loadRepos = async () => {
     setLoading(true);
@@ -162,6 +168,58 @@ export default function App() {
   useEffect(() => {
     if (repos.length) void loadActivity(repos);
   }, [repos]);
+
+  useEffect(() => {
+    if (!firebaseConfigured || !auth || !db) return;
+    const unsubscribe = onAuthStateChanged(auth, async currentUser => {
+      setUser(currentUser);
+      setCloudReady(false);
+      if (!currentUser || !db) return;
+      try {
+        const stateRef = doc(db, "users", currentUser.uid, "workspace", "state");
+        const snapshot = await getDoc(stateRef);
+        if (snapshot.exists()) {
+          const cloudState = snapshot.data();
+          if (Array.isArray(cloudState.tasks)) setTasks(cloudState.tasks as Task[]);
+          if (cloudState.statuses && typeof cloudState.statuses === "object") {
+            setStatuses(cloudState.statuses as Record<string, ProjectStatus>);
+          }
+        } else {
+          await setDoc(stateRef, { tasks, statuses, updatedAt: serverTimestamp() });
+        }
+        setCloudReady(true);
+        setCloudError("");
+      } catch {
+        setCloudError("Cloud sync could not load your workspace. Check Firestore rules and Firebase configuration.");
+      }
+    });
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    if (!user || !cloudReady || !db) return;
+    const stateRef = doc(db, "users", user.uid, "workspace", "state");
+    void setDoc(stateRef, { tasks, statuses, updatedAt: serverTimestamp() }, { merge: true })
+      .then(() => setCloudError(""))
+      .catch(() => setCloudError("Cloud sync failed. Your latest changes remain saved in this browser."));
+  }, [tasks, statuses, user, cloudReady]);
+
+  const connectCloud = async () => {
+    if (!auth) return;
+    try {
+      await signInWithPopup(auth, new GoogleAuthProvider());
+      setCloudError("");
+    } catch {
+      setCloudError("Google sign-in was cancelled or failed. Check the authorized domains and Google provider in Firebase.");
+    }
+  };
+
+  const disconnectCloud = async () => {
+    if (!auth) return;
+    await signOut(auth);
+    setCloudReady(false);
+    setUser(null);
+  };
 
   useEffect(() => {
     localStorage.setItem("pm-tasks-v1", JSON.stringify(tasks));
@@ -268,7 +326,7 @@ export default function App() {
         </div>
       </main>
 
-      {showIntegrations && <div className="modal-backdrop" onClick={() => setShowIntegrations(false)}><div className="modal integration-modal" onClick={event => event.stopPropagation()}><button className="modal-close" onClick={() => setShowIntegrations(false)} aria-label="Close"><X size={18}/></button><div className="modal-icon"><Github size={22}/></div><h2>Integrations</h2><p>Project Monitor is linked to your GitHub repository. The public repository feed is live; these remaining connections need credentials in the hosting settings.</p><div className="integration-row"><Github size={18}/><div><strong>GitHub repositories</strong><small>{access === "authenticated" ? "Connected · Private and public" : "Connected · Public repositories only"}</small></div><span className="integration-state">{access === "authenticated" ? "Live" : "Partial"}</span></div><div className="integration-row"><Workflow size={18}/><div><strong>Vercel deployments</strong><small>Awaiting VERCEL_TOKEN server environment variable</small></div><span className="integration-state pending">Pending</span></div><div className="integration-row"><ShieldCheck size={18}/><div><strong>Firebase sign-in and cloud sync</strong><small>Awaiting Firebase web-app configuration</small></div><span className="integration-state pending">Pending</span></div><div className="modal-note"><ShieldCheck size={17}/> Never paste access tokens into this dashboard or commit them to GitHub. Add secrets through Vercel Project Settings → Environment Variables.</div><button className="primary-button full-button" onClick={() => setShowIntegrations(false)}>Close</button></div></div>}
+      {showIntegrations && <div className="modal-backdrop" onClick={() => setShowIntegrations(false)}><div className="modal integration-modal" onClick={event => event.stopPropagation()}><button className="modal-close" onClick={() => setShowIntegrations(false)} aria-label="Close"><X size={18}/></button><div className="modal-icon"><Github size={22}/></div><h2>Integrations</h2><p>Project Monitor is linked to your GitHub repository. The public repository feed is live; these remaining connections need credentials in the hosting settings.</p><div className="integration-row"><Github size={18}/><div><strong>GitHub repositories</strong><small>{access === "authenticated" ? "Connected · Private and public" : "Connected · Public repositories only"}</small></div><span className="integration-state">{access === "authenticated" ? "Live" : "Partial"}</span></div><div className="integration-row"><Workflow size={18}/><div><strong>Vercel deployments</strong><small>Awaiting VERCEL_TOKEN server environment variable</small></div><span className="integration-state pending">Pending</span></div><div className="integration-row"><ShieldCheck size={18}/><div><strong>Firebase sign-in and cloud sync</strong><small>{!firebaseConfigured ? "Add Firebase web-app settings in Vercel to enable cloud sync" : user && cloudReady ? `Cloud sync active · ${user.email ?? user.displayName ?? "Signed in"}` : user ? "Signed in · loading workspace" : "Configured · sign in to sync across devices"}</small></div><span className={`integration-state ${user && cloudReady ? "" : "pending"}`}>{!firebaseConfigured ? "Setup" : user && cloudReady ? "Live" : "Ready"}</span></div>{cloudError && <div className="cloud-error">{cloudError}</div>}{firebaseConfigured && (user ? <button className="secondary-button full-button" onClick={() => void disconnectCloud()}>Disconnect cloud sync</button> : <button className="primary-button full-button" onClick={() => void connectCloud()}>Sign in with Google to enable cloud sync</button>)}<div className="modal-note"><ShieldCheck size={17}/> Never paste access tokens into this dashboard or commit them to GitHub. Add secrets through Vercel Project Settings → Environment Variables. When Firebase is configured, your project statuses and tasks sync to your private Firestore workspace.</div><button className="primary-button full-button" onClick={() => setShowIntegrations(false)}>Close</button></div></div>}
     </div>
   );
 }
