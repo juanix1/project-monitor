@@ -1,40 +1,58 @@
 # Project Monitor
 
-A personal command centre for tracking software projects, GitHub activity, milestones and deployments.
+Project Monitor is Julius' personal development command centre. It brings GitHub repositories, recent engineering activity, project status and next-step tasks into one responsive dashboard.
 
-> The current repository contains the first frontend foundation. GitHub live synchronization, Firebase authentication/database, deployment monitoring and WhatsApp notifications are not connected yet.
+## Live features
 
-## Current foundation
+- Discover public repositories owned by `juanix1` directly from GitHub.
+- Read recent commits and pull requests across the latest active repositories.
+- Mark each repository as To do, In progress, Completed, Paused or Needs review.
+- Search and filter repositories.
+- Add, complete and delete development tasks with optional due dates and repository links.
+- Responsive desktop/mobile layout and installable PWA foundation.
+- GitHub requests that use a private token are handled by the serverless API, never browser code.
 
-- React + Vite + TypeScript
-- Responsive dashboard designed for desktop and Android
-- Installable PWA configuration
-- Starter project list for Julius' repositories
-- Explicit distinction between repository activity and verified feature completion
-- Firebase environment-variable placeholders (no credentials committed)
+## Integrations
+
+### GitHub public access
+
+Public repositories work without credentials. The Vercel serverless endpoint is `/api/github`.
+
+### Private GitHub repositories
+
+Add a fine-grained or classic GitHub token as a server-side Vercel environment variable:
+
+```text
+GITHUB_TOKEN=your_token
+```
+
+Use the least privilege needed to read repository metadata, contents, commits and pull requests. Do not use a `VITE_` prefix for this secret. The API checks that the token belongs to `juanix1` before listing repositories.
+
+### Current data persistence
+
+Project status choices and tasks are saved in the current browser using local storage. They are not yet synced between devices. Firebase Authentication and Firestore are the planned cloud-sync layer and must be configured before enabling cross-device persistence.
+
+### Deployment monitoring
+
+Vercel deployment monitoring is planned. It requires a server-side `VERCEL_TOKEN` and a configured project/team mapping. No Vercel token is stored in the repository.
 
 ## Run locally
 
 1. Install Node.js 20.19+ or 22.12+.
-2. Install dependencies: `npm install`
-3. Copy `.env.example` to `.env.local` and add Firebase web-app configuration when a Firebase project is ready.
-4. Start the development server: `npm run dev`
-5. Create a production build: `npm run build`
+2. Install dependencies: `npm install`.
+3. Copy `.env.example` to `.env.local` if you need server-side credentials for local API testing.
+4. Start the frontend: `npm run dev`.
+5. Create a production build: `npm run build`.
 
-## Planned integrations
-
-1. GitHub authorization and webhook ingestion for pushes, branches, pull requests, merges and issues.
-2. Firebase Authentication, Firestore and server-side event processing.
-3. Vercel deployment status monitoring.
-4. WhatsApp notifications through the official WhatsApp Cloud API.
-5. Task and milestone tracking with manual/verified completion; commits alone never mark a feature complete.
+The Vite development server does not emulate Vercel serverless functions. During local development the dashboard falls back to GitHub's public API for public repositories and commit activity.
 
 ## Security
 
-- Never commit `.env.local`, service-account JSON files, access tokens or API secrets.
-- GitHub tokens and webhook secrets must be handled server-side.
-- Configure Firestore security rules before storing personal project data.
+- Never commit `.env.local`, access tokens, webhook secrets or Firebase service-account JSON.
+- Keep `GITHUB_TOKEN` and `VERCEL_TOKEN` server-side; never expose them through `VITE_*` variables.
+- Configure Firestore security rules before storing personal data in Firebase.
+- Repository activity is not proof that a feature is complete. Project status is explicitly selected by the owner.
 
-## Project status
+## Current delivery status
 
-This is an active starter implementation, not a fully connected monitoring service yet.
+The GitHub repository and task-tracking frontend are implemented on the feature branch. Private repository access, Firebase cloud sync, deployment status monitoring, production build verification and final deployment remain to be configured and tested.
