@@ -30,11 +30,13 @@ Use the least privilege needed to read repository metadata, contents, commits an
 
 ### Current data persistence
 
-Project status choices and tasks are saved in the current browser using local storage. They are not yet synced between devices. Firebase Authentication and Firestore are the planned cloud-sync layer and must be configured before enabling cross-device persistence.
+Project status choices and tasks are saved locally and can sync across devices after Firebase is configured. Enable Google sign-in in Firebase Authentication, create the Firestore database, deploy `firestore.rules`, and add the Firebase web-app settings below as Vercel environment variables. The app stores the workspace at `users/{uid}/workspace/state`, protected by the owner-only rules.
 
 ### Deployment monitoring
 
-Vercel deployment monitoring is planned. It requires a server-side `VERCEL_TOKEN` and a configured project/team mapping. No Vercel token is stored in the repository.
+The dashboard can read the latest deployment for each linked GitHub project when `VERCEL_TOKEN` and `VERCEL_TEAM_ID` are configured as server-side Vercel environment variables. Use a read-only Vercel token with access to the `njia1` team. No Vercel token is stored in the repository.
+
+See [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) for step-by-step setup of private GitHub access, Firebase cloud sync and Vercel deployment monitoring.
 
 ## Run locally
 
@@ -55,4 +57,4 @@ The Vite development server does not emulate Vercel serverless functions. During
 
 ## Current delivery status
 
-The GitHub repository and task-tracking frontend are implemented on the feature branch. Private repository access, Firebase cloud sync, deployment status monitoring, production build verification and final deployment remain to be configured and tested.
+The GitHub repository feed, activity view, project-status controls, task manager, Firebase Google sign-in/Firestore sync path and Vercel deployment dashboard are implemented on the feature branch. The production build is being checked in GitHub Actions. To activate every integration, configure the GitHub, Firebase and Vercel environment settings described above, then verify the production deployment.

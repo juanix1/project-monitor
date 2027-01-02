@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
+import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type User } from "firebase/auth";
+import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
+import { auth, db, firebaseConfigured } from "./lib/firebase";
 import {
   Activity, AlertCircle, ArrowUpRight, Blocks, CalendarDays, CheckCircle2, CircleHelp,
   Circle, Clock3, ExternalLink, Github, GitBranch, GitCommitHorizontal,
   GitPullRequest, LayoutDashboard, ListTodo, Menu, Plus, RefreshCw, Search,
-  Settings2, ShieldCheck, Sparkles, Trash2, Workflow, X
+  Settings2, ShieldCheck, Sparkles, Trash2, Workflow, X, Rocket
 } from "lucide-react";
 
 type ProjectStatus = "planned" | "in_progress" | "completed" | "paused" | "review";
@@ -39,6 +42,17 @@ type Task = {
   repository: string;
   completed: boolean;
   createdAt: string;
+};
+type Deployment = {
+  id: string;
+  projectName: string;
+  repository: string;
+  state: string;
+  target: string;
+  url: string | null;
+  createdAt: number | string;
+  branch: string | null;
+  commit: string | null;
 };
 
 const OWNER = "juanix1";
@@ -93,6 +107,29 @@ export default function App() {
   const [taskTitle, setTaskTitle] = useState("");
   const [taskDueDate, setTaskDueDate] = useState("");
   const [taskRepo, setTaskRepo] = useState("");
+  const [user, setUser] = useState<User | null>(null);
+  const [cloudReady, setCloudReady] = useState(false);
+  const [cloudError, setCloudError] = useState("");
+  const [deployments, setDeployments] = useState<Deployment[]>([]);
+  const [deploymentConfigured, setDeploymentConfigured] = useState(false);
+  const [deploymentError, setDeploymentError] = useState("");
+  const [deploymentLoading, setDeploymentLoading] = useState(false);
+
+  const loadDeployments = async () => {
+    setDeploymentLoading(true);
+    setDeploymentError("");
+    try {
+      const response = await fetch("/api/vercel");
+      const payload = await response.json();
+      setDeploymentConfigured(Boolean(payload.configured));
+      if (!response.ok) throw new Error(payload.error || "Vercel deployment status is unavailable.");
+      setDeployments(payload.deployments ?? []);
+    } catch (err) {
+      setDeploymentError(err instanceof Error ? err.message : "Unable to load deployment status.");
+    } finally {
+      setDeploymentLoading(false);
+    }
+  };
 
   const loadRepos = async () => {
     setLoading(true);
@@ -157,11 +194,64 @@ export default function App() {
 
   useEffect(() => {
     void loadRepos();
+    void loadDeployments();
   }, []);
 
   useEffect(() => {
     if (repos.length) void loadActivity(repos);
   }, [repos]);
+
+  useEffect(() => {
+    if (!firebaseConfigured || !auth || !db) return;
+    const unsubscribe = onAuthStateChanged(auth, async currentUser => {
+      setUser(currentUser);
+      setCloudReady(false);
+      if (!currentUser || !db) return;
+      try {
+        const stateRef = doc(db, "users", currentUser.uid, "workspace", "state");
+        const snapshot = await getDoc(stateRef);
+        if (snapshot.exists()) {
+          const cloudState = snapshot.data();
+          if (Array.isArray(cloudState.tasks)) setTasks(cloudState.tasks as Task[]);
+          if (cloudState.statuses && typeof cloudState.statuses === "object") {
+            setStatuses(cloudState.statuses as Record<string, ProjectStatus>);
+          }
+        } else {
+          await setDoc(stateRef, { tasks, statuses, updatedAt: serverTimestamp() });
+        }
+        setCloudReady(true);
+        setCloudError("");
+      } catch {
+        setCloudError("Cloud sync could not load your workspace. Check Firestore rules and Firebase configuration.");
+      }
+    });
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    if (!user || !cloudReady || !db) return;
+    const stateRef = doc(db, "users", user.uid, "workspace", "state");
+    void setDoc(stateRef, { tasks, statuses, updatedAt: serverTimestamp() }, { merge: true })
+      .then(() => setCloudError(""))
+      .catch(() => setCloudError("Cloud sync failed. Your latest changes remain saved in this browser."));
+  }, [tasks, statuses, user, cloudReady]);
+
+  const connectCloud = async () => {
+    if (!auth) return;
+    try {
+      await signInWithPopup(auth, new GoogleAuthProvider());
+      setCloudError("");
+    } catch {
+      setCloudError("Google sign-in was cancelled or failed. Check the authorized domains and Google provider in Firebase.");
+    }
+  };
+
+  const disconnectCloud = async () => {
+    if (!auth) return;
+    await signOut(auth);
+    setCloudReady(false);
+    setUser(null);
+  };
 
   useEffect(() => {
     localStorage.setItem("pm-tasks-v1", JSON.stringify(tasks));
@@ -211,7 +301,8 @@ export default function App() {
     { label: "Overview", icon: LayoutDashboard },
     { label: "Projects", icon: Blocks },
     { label: "Activity", icon: Activity },
-    { label: "Tasks & milestones", icon: ListTodo }
+    { label: "Tasks & milestones", icon: ListTodo },
+    { label: "Deployments", icon: Rocket }
   ];
 
   return (
@@ -249,8 +340,10 @@ export default function App() {
               <div className="panel-heading"><div><h2>Tasks & milestones</h2><p>Keep the next steps visible and actionable.</p></div><span className="task-summary">{completedTasks}/{tasks.length} done</span></div>
               <form className="task-form" onSubmit={addTask}><input value={taskTitle} onChange={event => setTaskTitle(event.target.value)} placeholder="What needs to be done?" aria-label="Task title" required/><input type="date" value={taskDueDate} onChange={event => setTaskDueDate(event.target.value)} aria-label="Due date"/><select value={taskRepo} onChange={event => setTaskRepo(event.target.value)} aria-label="Related repository"><option value="">No project selected</option>{repos.map(repo => <option key={repo.full_name} value={repo.full_name}>{repo.name}</option>)}</select><button className="primary-button" type="submit"><Plus size={16}/> Add task</button></form>
               <div className="task-list">{tasks.map(task => <div className={`task-row ${task.completed ? "task-done" : ""}`} key={task.id}><button className="task-check" onClick={() => setTasks(current => current.map(item => item.id === task.id ? {...item, completed: !item.completed} : item))} aria-label={task.completed ? "Mark task incomplete" : "Mark task complete"}>{task.completed ? <CheckCircle2 size={19}/> : <Circle size={19}/>}</button><div className="task-copy"><strong>{task.title}</strong><small>{task.repository || "General task"}{task.dueDate ? ` · Due ${new Date(task.dueDate + "T00:00:00").toLocaleDateString()}` : ""}</small></div><button className="delete-task" onClick={() => setTasks(current => current.filter(item => item.id !== task.id))} aria-label="Delete task"><Trash2 size={16}/></button></div>)}{tasks.length === 0 && <div className="empty-state">No tasks yet. Add your next development task above.</div>}</div>
-              <p className="storage-note">Tasks and project status are currently saved in this browser. Cloud sync will be enabled after Firebase is configured.</p>
+              <p className="storage-note">Tasks and project status are saved in this browser and sync across devices after Firebase sign-in is configured.</p>
             </section>
+          ) : active === "Deployments" ? (
+            <section className="panel activity-full"><div className="panel-heading"><div><h2>Vercel deployments</h2><p>Latest deployment status for your GitHub-linked projects.</p></div><button className="subtle-button" onClick={() => void loadDeployments()}><RefreshCw size={14}/> Refresh</button></div>{!deploymentConfigured && <div className="deployment-notice"><Workflow size={18}/><div><strong>Vercel access needs configuration</strong><p>Add VERCEL_TOKEN and VERCEL_TEAM_ID to the Project Monitor Vercel environment. Use a read-only token for the njia1 team.</p></div></div>}{deploymentError && <div className="cloud-error">{deploymentError}</div>}<DeploymentList deployments={deployments} loading={deploymentLoading}/></section>
           ) : active === "Activity" ? (
             <section className="panel activity-full"><div className="panel-heading"><div><h2>GitHub activity</h2><p>Recent commits and pull requests from your repositories.</p></div><button className="subtle-button" onClick={() => void loadActivity(repos)}><RefreshCw size={14}/> Refresh</button></div><ActivityList events={events} loading={activityLoading}/></section>
           ) : (
@@ -268,7 +361,7 @@ export default function App() {
         </div>
       </main>
 
-      {showIntegrations && <div className="modal-backdrop" onClick={() => setShowIntegrations(false)}><div className="modal integration-modal" onClick={event => event.stopPropagation()}><button className="modal-close" onClick={() => setShowIntegrations(false)} aria-label="Close"><X size={18}/></button><div className="modal-icon"><Github size={22}/></div><h2>Integrations</h2><p>Project Monitor is linked to your GitHub repository. The public repository feed is live; these remaining connections need credentials in the hosting settings.</p><div className="integration-row"><Github size={18}/><div><strong>GitHub repositories</strong><small>{access === "authenticated" ? "Connected · Private and public" : "Connected · Public repositories only"}</small></div><span className="integration-state">{access === "authenticated" ? "Live" : "Partial"}</span></div><div className="integration-row"><Workflow size={18}/><div><strong>Vercel deployments</strong><small>Awaiting VERCEL_TOKEN server environment variable</small></div><span className="integration-state pending">Pending</span></div><div className="integration-row"><ShieldCheck size={18}/><div><strong>Firebase sign-in and cloud sync</strong><small>Awaiting Firebase web-app configuration</small></div><span className="integration-state pending">Pending</span></div><div className="modal-note"><ShieldCheck size={17}/> Never paste access tokens into this dashboard or commit them to GitHub. Add secrets through Vercel Project Settings → Environment Variables.</div><button className="primary-button full-button" onClick={() => setShowIntegrations(false)}>Close</button></div></div>}
+      {showIntegrations && <div className="modal-backdrop" onClick={() => setShowIntegrations(false)}><div className="modal integration-modal" onClick={event => event.stopPropagation()}><button className="modal-close" onClick={() => setShowIntegrations(false)} aria-label="Close"><X size={18}/></button><div className="modal-icon"><Github size={22}/></div><h2>Integrations</h2><p>Project Monitor is linked to your GitHub repository. The public repository feed is live; these remaining connections need credentials in the hosting settings.</p><div className="integration-row"><Github size={18}/><div><strong>GitHub repositories</strong><small>{access === "authenticated" ? "Connected · Private and public" : "Connected · Public repositories only"}</small></div><span className="integration-state">{access === "authenticated" ? "Live" : "Partial"}</span></div><div className="integration-row"><Workflow size={18}/><div><strong>Vercel deployments</strong><small>{deploymentConfigured ? `${deployments.length} latest deployment records loaded` : "Add VERCEL_TOKEN and VERCEL_TEAM_ID in Vercel environment settings"}</small></div><span className={`integration-state ${deploymentConfigured ? "" : "pending"}`}>{deploymentConfigured ? "Live" : "Pending"}</span></div><div className="integration-row"><ShieldCheck size={18}/><div><strong>Firebase sign-in and cloud sync</strong><small>{!firebaseConfigured ? "Add Firebase web-app settings in Vercel to enable cloud sync" : user && cloudReady ? `Cloud sync active · ${user.email ?? user.displayName ?? "Signed in"}` : user ? "Signed in · loading workspace" : "Configured · sign in to sync across devices"}</small></div><span className={`integration-state ${user && cloudReady ? "" : "pending"}`}>{!firebaseConfigured ? "Setup" : user && cloudReady ? "Live" : "Ready"}</span></div>{cloudError && <div className="cloud-error">{cloudError}</div>}{firebaseConfigured && (user ? <button className="secondary-button full-button" onClick={() => void disconnectCloud()}>Disconnect cloud sync</button> : <button className="primary-button full-button" onClick={() => void connectCloud()}>Sign in with Google to enable cloud sync</button>)}<div className="modal-note"><ShieldCheck size={17}/> Never paste access tokens into this dashboard or commit them to GitHub. Add secrets through Vercel Project Settings → Environment Variables. When Firebase is configured, your project statuses and tasks sync to your private Firestore workspace.</div><button className="primary-button full-button" onClick={() => setShowIntegrations(false)}>Close</button></div></div>}
     </div>
   );
 }
@@ -279,6 +372,12 @@ function ChevronDownIcon() {
 
 function Stat({ icon, label, value, note }: { icon: React.ReactNode; label: string; value: string; note: string }) {
   return <div className="stat-card"><div className="stat-top"><span>{label}</span><div className="stat-icon">{icon}</div></div><strong>{value}</strong><small>{note}</small></div>;
+}
+
+function DeploymentList({ deployments, loading }: { deployments: Deployment[]; loading: boolean }) {
+  if (loading && deployments.length === 0) return <div className="empty-state">Checking Vercel deployments…</div>;
+  if (!deployments.length) return <div className="empty-activity"><div className="empty-icon"><Rocket size={21}/></div><strong>No deployment records yet</strong><p>Once Vercel access is configured, the latest deployment for each linked repository will appear here.</p></div>;
+  return <div className="deployment-list">{deployments.map(item => <div className="deployment-row" key={item.id}><div className={`deployment-state state-${item.state.toLowerCase()}`}>{item.state === "READY" ? <CheckCircle2 size={17}/> : item.state === "ERROR" ? <AlertCircle size={17}/> : <Clock3 size={17}/>}</div><div className="deployment-copy"><strong>{item.projectName}</strong><small>{item.repository} · {item.branch || item.target} · {relativeDate(typeof item.createdAt === "number" ? new Date(item.createdAt).toISOString() : item.createdAt)}</small></div><span className={`deployment-badge state-${item.state.toLowerCase()}`}>{item.state}</span>{item.url && <a className="row-open" href={item.url} target="_blank" rel="noreferrer" aria-label={`Open ${item.projectName} deployment`}><ArrowUpRight size={16}/></a>}</div>)}</div>;
 }
 
 function ActivityList({ events, loading }: { events: ActivityEvent[]; loading: boolean }) {
