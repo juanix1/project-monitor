@@ -55,4 +55,4 @@ The Vite development server does not emulate Vercel serverless functions. During
 
 ## Current delivery status
 
-The GitHub repository and task-tracking frontend are implemented on the feature branch. Private repository access, Firebase cloud sync, deployment status monitoring, production build verification and final deployment remain to be configured and tested.
+The GitHub repository feed, activity view, project-status controls, task manager, Firebase Google sign-in/Firestore sync path and Vercel deployment dashboard are implemented on the feature branch. The production build is being checked in GitHub Actions. To activate every integration, configure the GitHub, Firebase and Vercel environment settings described above, then verify the production deployment.
