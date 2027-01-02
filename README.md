@@ -36,6 +36,8 @@ Project status choices and tasks are saved locally and can sync across devices a
 
 The dashboard can read the latest deployment for each linked GitHub project when `VERCEL_TOKEN` and `VERCEL_TEAM_ID` are configured as server-side Vercel environment variables. Use a read-only Vercel token with access to the `njia1` team. No Vercel token is stored in the repository.
 
+See [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) for step-by-step setup of private GitHub access, Firebase cloud sync and Vercel deployment monitoring.
+
 ## Run locally
 
 1. Install Node.js 20.19+ or 22.12+.
