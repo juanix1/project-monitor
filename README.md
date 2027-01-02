@@ -30,11 +30,11 @@ Use the least privilege needed to read repository metadata, contents, commits an
 
 ### Current data persistence
 
-Project status choices and tasks are saved in the current browser using local storage. They are not yet synced between devices. Firebase Authentication and Firestore are the planned cloud-sync layer and must be configured before enabling cross-device persistence.
+Project status choices and tasks are saved locally and can sync across devices after Firebase is configured. Enable Google sign-in in Firebase Authentication, create the Firestore database, deploy `firestore.rules`, and add the Firebase web-app settings below as Vercel environment variables. The app stores the workspace at `users/{uid}/workspace/state`, protected by the owner-only rules.
 
 ### Deployment monitoring
 
-Vercel deployment monitoring is planned. It requires a server-side `VERCEL_TOKEN` and a configured project/team mapping. No Vercel token is stored in the repository.
+The dashboard can read the latest deployment for each linked GitHub project when `VERCEL_TOKEN` and `VERCEL_TEAM_ID` are configured as server-side Vercel environment variables. Use a read-only Vercel token with access to the `njia1` team. No Vercel token is stored in the repository.
 
 ## Run locally
 
