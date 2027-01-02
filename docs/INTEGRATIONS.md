@@ -47,7 +47,7 @@ The app stores a signed-in owner's workspace at `users/{uid}/workspace/state`. T
 
 ## 4. Deploy and verify
 
-After environment variables are configured, redeploy from Vercel. Then verify:
+In Vercel → Project Monitor → Settings → Git, confirm the Production Branch is `main`. After environment variables are configured and the Vercel deployment limit permits a new build, redeploy from Vercel. Then verify:
 
 - GitHub repository list includes the intended public/private repositories.
 - Recent commits and pull requests load.
